@@ -1,51 +1,138 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 
 <html>
-    <head>
-        <meta charset = "utf-8">
-        <title>
-            Black Goose Bistro
-        </title>
-        <style>
-        body {
-        background-color: #faf2e4;
-        margin: 0 10%;
-        font-family: sans-serif;
-        }
+<head>
+<meta charset="utf-8">
+<title>My Personal Website</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 20px; background: #fff; }
+  #hero { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>My Personal Website</h1>
 
-        h1 {
-        text-align: center;
-        font-family: serif;
-        font-weight: normal;
-        text-transform: uppercase;
-        border-bottom: 1px solid #57b1dc;
-        margin-top: 30px;
-        }
+<canvas id="hero" width="560" height="416" aria-label="big_hero_image"></canvas>
 
-        h2 {
-        color: #d1633c;
-        font-size: 1em;
-        }
-        </style>
-    </head>
-    <body>
-        <h1><img src ="blackgoose.png" alt = "logo"><br>    Black Goose Bistro</h1>
-        
-        <h2>The Restaurant</h2>
-        
-        <p>The Black Goose Bistro offers casual lunch and
-        dinner fare in a relaxed atmosphere. The menu
-        changes regularly to highlight the freshest local
-        ingredients.</p>
-        
-        <h2>Catering</h>
-        <p>You have fun. <em>We'll handle the cooking.</em> Black
-        Goose Catering can handle events from snacks for a
-        meetup to elegant corporate fundraisers.</p>
-        
-        <h2>Location and Hours</h2>
-        Seekonk, Massachusetts;
-        Monday through Thursday 11am to 9pm; Friday and
-        Saturday, 11am to midnight
-    </body>
+<h2>Projects</h2>
+
+<script>
+const canvas = document.getElementById("hero");
+const ctx = canvas.getContext("2d");
+
+let branches = [];
+let leaves = [];
+let startTime = 0;
+
+// ---- Wind settings (play with these) ----
+const WIND_STRENGTH = 0.3;   // how much branches bend (radians)
+const WIND_SPEED    = 0.0005; // how fast the sway is
+const GUST_SPEED    = 0.0005; // how slowly the overall gusts change
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+
+// Branches are stored with an angle and length (not fixed coordinates),
+// so their positions can be recalculated every frame.
+function grow(parent, angle, len, width, depth, maxDepth, start, x = 0, y = 0) {
+  const dur = len * 14;
+  const idx = branches.length;
+  branches.push({
+    parent, angle, len, width, depth, start, dur,
+    x, y, x2: 0, y2: 0,            // base position (roots only) and current tip
+    phase: rand(0, Math.PI * 2),   // so branches don't all sway in sync
+  });
+  const end = start + dur;
+
+  if (depth >= maxDepth - 3) {
+    const count = depth >= maxDepth ? 4 : 2;
+    for (let i = 0; i < count; i++) {
+      leaves.push({
+        branch: idx,
+        ox: rand(-22, 22), oy: rand(-22, 22),   // offset from the tip
+        r: rand(3, 12),
+        hue: rand(200, 280),
+        light: rand(42, 56),
+        birth: end + rand(0, 900),
+        phase: rand(0, Math.PI * 2),
+      });
+    }
+  }
+  if (depth >= maxDepth) return;
+
+  const kids = Math.random() < 0.25 ? 3 : 2;
+  for (let i = 0; i < kids; i++) {
+    const spread = kids === 2 ? (i === 0 ? -1 : 1) * rand(0.25, 0.55)
+                              : (i - 1) * rand(0.35, 0.6);
+    grow(idx, angle + spread + rand(-0.1, 0.1),
+         len * rand(0.74, 0.84), width * 0.7, depth + 1, maxDepth, end);
+  }
+}
+
+function build() {
+  branches = [];
+  leaves = [];
+  grow(-1, -Math.PI / 2, 95, 16, 0, 8, 0, 295, 416);    // big tree
+  grow(-1, -Math.PI / 2, 55, 12, 0, 6, 400, 95, 416);   // small tree
+  startTime = performance.now();
+}
+
+// Compute where every branch is right now, including the wind
+function update(now) {
+  // Slow overall gust shared by the whole scene
+  const gust = Math.sin(now * GUST_SPEED) + 0.5 * Math.sin(now * GUST_SPEED * 2.7 + 1);
+
+  for (const b of branches) {
+    if (b.parent >= 0) {
+      b.x = branches[b.parent].x2;
+      b.y = branches[b.parent].y2;
+    }
+    // Thin outer branches bend more than the trunk
+    const flex = 0.1 + b.depth * 0.35;
+    const wobble = Math.sin(now * WIND_SPEED + b.phase) * 0.5 + gust;
+    const a = b.angle + wobble * WIND_STRENGTH * flex;
+    b.x2 = b.x + Math.cos(a) * b.len;
+    b.y2 = b.y + Math.sin(a) * b.len;
+  }
+}
+
+function draw(now) {
+  const t = now - startTime;
+  update(now);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = "#5a3a0e";
+  ctx.lineCap = "round";
+  for (const b of branches) {
+    const p = clamp((t - b.start) / b.dur);
+    if (p <= 0) continue;
+    ctx.lineWidth = Math.max(1, b.width);
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x + (b.x2 - b.x) * p, b.y + (b.y2 - b.y) * p);
+    ctx.stroke();
+  }
+
+  for (const l of leaves) {
+    const p = clamp((t - l.birth) / 600);
+    if (p <= 0) continue;
+    const ease = 1 - Math.pow(1 - p, 3);
+    const tip = branches[l.branch];
+    // Small extra flutter so leaves move a bit on their own
+    const fx = Math.sin(now * 0.003 + l.phase) * 2;
+    const fy = Math.cos(now * 0.0025 + l.phase) * 2;
+    ctx.fillStyle = `hsla(${l.hue}, 85%, ${l.light}%, 0.85)`;
+    ctx.beginPath();
+    ctx.arc(tip.x2 + l.ox + fx, tip.y2 + l.oy + fy, l.r * ease, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  requestAnimationFrame(draw);
+}
+
+canvas.addEventListener("click", build);
+build();
+requestAnimationFrame(draw);
+</script>
+</body>
 </html>
